@@ -1,7 +1,8 @@
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 use std::sync::Arc;
-
+use tokio::io::AsyncReadExt;
+use tokio::time::{timeout, Duration};
 // represent broker
 pub struct BrokerServer {
     addr : String,
@@ -50,8 +51,33 @@ impl BrokerServer {
 
     }
 }
-async fn handle_connection(stream: TcpStream) {
-    todo!()
+async fn handle_connection(mut stream: TcpStream) {
+    // creating buffer to store data
+    let mut buffer = [0u8;1024];
+
+    // read stream and if data is not available wait for 30s then terminate client
+    let results = timeout(
+        Duration::from_secs(30),
+        stream.read(&mut buffer),
+    ).await
+        .map_err(|_|{ // if got Err that means time has elpased so we need to terminate
+            return;
+        }).unwrap()
+        .map_err(|e|{
+            println!(" error occured while reading stream : {:?}",e);
+            return;
+        }).unwrap();
+
+    // if read is sucessfull
+    if results == 0 { // client was disconnected
+        println!("client has disconnected");
+        return
+    }else {
+        // we got the data, now we can process
+        println!("{:?}",buffer);
+        return
+    }
+    
 }
 
 
@@ -65,6 +91,7 @@ async fn handle_connection(stream: TcpStream) {
 
 /* implementation concept ----
 1. RAII with semaphore - admission control
+2. slilent client termination using tokio::time::timeout
 2. cancellation with select! and CancelationToken
 3. Task tracking with TaskTracker
  */
